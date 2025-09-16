@@ -1,0 +1,225 @@
+---
+import ArrowLeft from "../../../assets/icons/arrow-left.svg";
+import ArrowRight from "../../../assets/icons/arrow-right.svg";
+import Button from "../button/Button.astro";
+import { ButtonSubvariant, ButtonVariant } from "../utils/enums";
+
+export interface Props {
+  class?: string;
+  showArrows?: boolean;
+  showIndicators?: boolean;
+  autoplay?: boolean;
+  autoplayDelay?: number;
+  loop?: boolean;
+  initialSlide?: number;
+  sliderWrapperClass?: string;
+  slidesContainerClass?: string;
+  controlsContainerClass?: string;
+}
+
+const {
+  class: sectionClassName = "",
+  showArrows = true,
+  showIndicators = true,
+  autoplay = false,
+  autoplayDelay = 4000,
+  loop = true,
+  initialSlide = 0,
+  sliderWrapperClass = "",
+  slidesContainerClass = "",
+  controlsContainerClass = "",
+} = Astro.props;
+---
+
+<section
+  class={`slider-component p-8 ${sectionClassName}`}
+  data-autoplay={autoplay}
+  data-delay={autoplayDelay}
+  data-loop={loop}
+  data-initial={initialSlide}
+>
+  <div class="flex flex-col w-full justify-center items-center gap-6">
+    <div class={`slider-wrapper overflow-hidden ${sliderWrapperClass}`}>
+      <div
+        class={`slides-container flex transition-transform duration-300 ease-in-out ${slidesContainerClass}`}
+      >
+        <slot />
+      </div>
+    </div>
+
+    <div class={`flex w-auto gap-13 ${controlsContainerClass}`}>
+      {
+        showArrows && (
+          <Button
+            class="slider-button-left"
+            variant={ButtonVariant.Primary}
+            subvariant={ButtonSubvariant.Tonal}
+          >
+            <ArrowLeft />
+          </Button>
+        )
+      }
+
+      {showIndicators && <div class="indicators-container" />}
+
+      {
+        showArrows && (
+          <Button
+            class="slider-button-right"
+            variant={ButtonVariant.Primary}
+            subvariant={ButtonSubvariant.Tonal}
+          >
+            <ArrowRight />
+          </Button>
+        )
+      }
+    </div>
+  </div>
+</section>
+
+<script>
+  (function () {
+    function initSlider(sliderComponent: HTMLElement) {
+      if (!sliderComponent) return;
+      const slidesContainer = sliderComponent.querySelector(
+        ".slides-container"
+      ) as HTMLElement;
+      const btnLeft = sliderComponent.querySelector(
+        ".slider-button-left"
+      ) as HTMLElement;
+      const btnRight = sliderComponent.querySelector(
+        ".slider-button-right"
+      ) as HTMLElement;
+      const indicatorsContainer = sliderComponent.querySelector(
+        ".indicators-container"
+      ) as HTMLElement;
+
+      console.log(
+        "[SLIDER DEBUG] initSlider, indicatorsContainer:",
+        indicatorsContainer
+      );
+
+      const slides = Array.from(slidesContainer.children);
+      const totalSlides = slides.length;
+
+      if (totalSlides === 0) return;
+
+      let currentIndex =
+        parseInt(sliderComponent.dataset.initial || "0", 10) || 0;
+      let autoplayInterval: ReturnType<typeof setInterval> | null = null;
+
+      // --- Slider width ---
+      slides.forEach((slide) => {
+        (slide as HTMLElement).style.width = "100%";
+        (slide as HTMLElement).style.flexShrink = "0";
+        console.log(slide);
+      });
+
+      //--- Indicators ---
+      if (indicatorsContainer) {
+        indicatorsContainer.innerHTML = "";
+        indicatorsContainer.style.display = "flex";
+        indicatorsContainer.style.gap = "8px";
+        indicatorsContainer.style.alignItems = "center";
+        indicatorsContainer.style.justifyContent = "center";
+        indicatorsContainer.style.minHeight = "20px";
+        indicatorsContainer.style.zIndex = "10";
+
+        for (let i = 0; i < totalSlides; i++) {
+          const indicator = document.createElement("div");
+          indicator.className = "indicator";
+          indicator.dataset.index = i.toString();
+
+          indicator.style.width = "12px";
+          indicator.style.height = "12px";
+          indicator.style.borderRadius = "50%";
+          indicator.style.background = "#ccc";
+          indicator.style.cursor = "pointer";
+          indicator.style.flexShrink = "0";
+          indicator.style.display = "inline-block";
+
+          indicator.addEventListener("click", () => showSlide(i));
+          indicatorsContainer.appendChild(indicator);
+        }
+      }
+
+      function updateUI() {
+        slidesContainer.style.transform = `translateX(-${100 * currentIndex}%)`;
+        const indicators = indicatorsContainer
+          ? indicatorsContainer.querySelectorAll(".indicator")
+          : [];
+        indicators.forEach((indicator, i) => {
+          indicator.classList.toggle("active", i === currentIndex);
+
+          if (i === currentIndex)
+            (indicator as HTMLElement).style.background = "#0166ff";
+          else (indicator as HTMLElement).style.background = "#ccc";
+        });
+
+        if (sliderComponent.dataset.loop !== "true") {
+          if (btnLeft) btnLeft.toggleAttribute("disabled", currentIndex === 0);
+          if (btnRight)
+            btnRight.toggleAttribute(
+              "disabled",
+              currentIndex === totalSlides - 1
+            );
+        }
+      }
+
+      function showSlide(index: number) {
+        const isLooping = sliderComponent.dataset.loop !== "false";
+        if (isLooping) {
+          if (index < 0) index = totalSlides - 1;
+          if (index >= totalSlides) index = 0;
+        } else {
+          index = Math.max(0, Math.min(index, totalSlides - 1));
+        }
+        currentIndex = index;
+        updateUI();
+        resetAutoplay();
+      }
+
+      function startAutoplay() {
+        if (sliderComponent.dataset.autoplay !== "true" || autoplayInterval)
+          return;
+        const delay = parseInt(sliderComponent.dataset.delay || "4000", 10);
+        autoplayInterval = setInterval(
+          () => showSlide(currentIndex + 1),
+          delay
+        );
+      }
+      function stopAutoplay() {
+        if (autoplayInterval) {
+          clearInterval(autoplayInterval);
+          autoplayInterval = null;
+        }
+      }
+      function resetAutoplay() {
+        stopAutoplay();
+        startAutoplay();
+      }
+
+      // listeners
+      if (btnLeft)
+        btnLeft.addEventListener("click", () => showSlide(currentIndex - 1));
+      if (btnRight)
+        btnRight.addEventListener("click", () => showSlide(currentIndex + 1));
+      sliderComponent.addEventListener("mouseenter", stopAutoplay);
+      sliderComponent.addEventListener("mouseleave", startAutoplay);
+
+      // start
+      updateUI();
+      startAutoplay();
+    }
+
+    window.addEventListener("DOMContentLoaded", () => {
+      document.querySelectorAll(".slider-component").forEach((el) => {
+        try {
+          initSlider(el as HTMLElement);
+        } catch (e) {
+          console.error("[SLIDER DEBUG] initSlider error", e);
+        }
+      });
+    });
+  })();
+</script>
